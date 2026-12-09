@@ -1,0 +1,83 @@
+---
+title: "tidyverse_bt4br"
+format: html
+editor: visual
+---
+
+```{r}
+#| message: false
+library(tidyr)
+library(dplyr) #Loading Tidyverse packages
+library(datasets) #Loading a dataset package (within this environment) so that 'iris' can be used
+
+data(iris) #Load dataset from that package into this environment
+```
+
+## Tidying the data
+
+
+
+```{r}
+#Tidying the data: everything except Species is turned into long format.
+#Piping notation is used instead of passing the data inside the function.
+data_iris_longer <- iris |>
+  pivot_longer(
+    cols = -Species,
+    names_to = "Trait",
+    values_to = "Size"
+  )
+```
+
+## Means per species
+
+```{r}
+#Using the raw table here, calculating averages across each trait, divided by species.
+#.by = Species means the means are attached to this grouping.
+data_means <- iris |>
+  summarise(
+    across(Sepal.Length:Petal.Width, mean),
+    .by = Species
+  )
+
+data_means
+```
+
+## Maxima for two species
+
+```{r}
+#.by divides results into groups (virginica and versicolor), so maxes are calculated
+#for the params in EACH species, not generally.
+#summarise() only keeps the columns that were computed during that operation.
+data_max <- iris |>
+  filter(Species %in% c("virginica", "versicolor")) |>
+  summarise(
+    across(Sepal.Length:Petal.Width, max),
+    .by = Species
+  )
+
+data_max
+```
+
+## Values above the group mean
+
+```{r}
+#Creating a tibble. It is a meaningless step, but R threw an error that I did not
+#understand (at the time of writing this code). It does not affect results, but looks convoluted.
+df <- tibble(
+  species = data_iris_longer$Species,
+  sizes = data_iris_longer$Size,
+  traits = data_iris_longer$Trait
+)
+
+#This one was heavier logically. First, a new column Means is created: the mean of sizes
+#per species and trait. Then rows are filtered against these means, and summarise(n())
+#counts how many values are above the mean in each group (12 rows: 3 species x 4 traits).
+#I used the more modern .by argument; the same could be done with group_by() followed by ungroup().
+#Could have been done without creating a separate tibble, though.
+data_with_mean <- df |>
+  mutate(Means = mean(sizes), .by = c(species, traits)) |>
+  filter(sizes > Means) |>
+  summarise(ile = n(), .by = c(species, traits))
+
+data_with_mean
+```
