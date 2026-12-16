@@ -1,0 +1,74 @@
+---
+title: "bt4br8"
+format: html
+editor: visual
+---
+
+## IMPORTANT INFORMATION! 
+
+_For some unknown reason, GitHub does not work on my laptop (Error 500! And it's been more than a week, so I navigate it using my phone) I will leave the link here. File names are the same as this one, but they are not in a separate folder. In case of issues with opening this link, the repo is the same as the one I sent in an email for my previous assignments (9.12.2026). The repo is public._
+
+https://github.com/MashaFreestyless/BT4BR/blob/ef11756cdea959a9b68b0d9669238539d4e253a6/bt4br8.qmd
+
+## The question I wanted to answer:
+
+Is there any difference in expression between "Treated" and "Control" groups? Do some genes respond "more" to treatment than others?
+
+```{r}
+library(ggplot2) 
+library(tidyr) 
+library(plotly) 
+library(dplyr)
+my_table <- read.csv("TPMs_table_100genes.csv")
+```
+
+## Preparing the data:
+
+```{r}
+#tidying the data (longer format), z scores to standardise TPM change. 
+
+my_table <- my_table |> pivot_longer(cols = -c(GeneID), names_to = "Samples", values_to = "TPM") |> separate(col = "Samples", into = c("Condition", "Replicate"), remove = FALSE) |> group_by(Condition) |> mutate(z_score = as.numeric(scale(TPM)))
+
+#Creating a long table -> pivot_longer(), reformatting names and values for al columns except GeneID. Then "Samples" are separated based on the _ separator (almost the same as in the ex. session)
+
+my_table_delt <- my_table |>  select(GeneID,Condition, TPM) |> group_by(GeneID, Condition) |> summarise(Means = mean(TPM), .groups = "drop") |> pivot_wider(names_from = "Condition", values_from = "Means") |> mutate(z_adjusted = as.numeric(scale(Treated - Control)))
+
+#Taking data from my_table in order to obtain the column of mean change by each column, group_by(geneID, Condition) is used to select like this: gene003 | sample 1| treated | tpm , gene003 | sample 2 | treated | tpm, gene003 | sample 1| ctrl | tpm 
+#it will only calculate the means of first two (This is an example to show logic, not an exact table!). 
+
+
+
+extreme_ids <- c( my_table_delt |> slice_max(z_adjusted, n = 10) |> pull(GeneID),my_table_delt |> slice_min(z_adjusted, n = 10) |> pull(GeneID))
+#getting extreme values, top 10 and bottom 10 to avoid visual overload
+
+
+```
+
+## Creating a plot:
+
+```{r}
+
+
+table_vis <- ggplot(data = my_table_delt, aes(x = "Treated vs Control", y=GeneID, fill = z_adjusted))+
+  geom_tile(color = "white", linewidth = 0.5)+
+  scale_fill_gradient2(low = "blue", mid = "grey92", high = "red", midpoint = 0, name = "Z-score of TPM difference")+
+  scale_y_discrete(breaks = extreme_ids) +
+  labs(title = "Difference in TPM among Treated and Control groups",
+       caption = "Z-scores of per-gene TPM difference (Treated vs Control). Top 10 extreme changes (in both sides) were labelled") +
+  theme(plot.caption = element_text(hjust = 0.5))+
+  theme(plot.title = element_text(hjust = 0.5))
+
+
+```
+
+## Interactive plot:
+
+I chose a heatmap because it is widely used in genomic studies and provides a convenient way to visualise large amounts of data. It improves readability by representing differences through colour gradients, making patterns easier to identify. A volcano plot, for example, would be less suitable here because the main goal is to compare expression differences across many genes rather than display statistical significance against fold change.
+
+There are, however, some limitations. Although the heatmap highlights genes with the largest changes in TPM, it does not account for differences in baseline expression levels. Also, Z = 0 does not mean no change between conditions, but a change equal to the average change across all genes. Genes with higher baseline TPM values may show larger absolute changes simply because their initial expression levels are higher. Furthermore, this analysis does not determine whether the observed changes are statistically significant. It provides an overview that helps prioritise genes for further study.
+
+```{r}
+
+#interactive table
+ggplotly(table_vis)
+```
